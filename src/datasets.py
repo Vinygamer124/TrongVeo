@@ -1,10 +1,12 @@
 """Gom dataset nhiều nguồn, lọc ảnh mờ/nhiễu, ghi lại nguồn + giấy phép."""
-import argparse, csv, io, random, zipfile
+import argparse, csv, io, os, random, time, zipfile
 import numpy as np, requests
 from PIL import Image
 from common import CFG, ROOT, WORK, images
 
-UA = {"User-Agent": "sr-student-trainer/1.0 (GitHub Actions research project)"}
+UA = {"User-Agent": "sr-student-trainer/1.1 (+https://github.com/%s)" % os.getenv("GITHUB_REPOSITORY", "local/sr")}
+MIN_TRAIN = 20
+_blocked = set()          # máy chủ đã từ chối liên tục thì thôi, không gọi tiếp
 DIV2K = "https://data.vision.ee.ethz.ch/cvl/DIV2K/DIV2K_{}_HR.zip"
 
 def clean_enough(im):
@@ -18,8 +20,23 @@ def clean_enough(im):
     # quá mờ: không có chi tiết; vùng phẳng nhất vẫn gợn: ảnh gốc bị nhiễu -> dạy model rỗ
     return np.percentile(tiles, 90) > 6 and np.percentile(tiles, 10) < 6
 
+def fetch(url):
+    """Tải chậm rãi; gặp 429 thì chờ theo Retry-After, vẫn bị chặn thì bỏ cả máy chủ đó."""
+    host = url.split("/")[2]
+    if host in _blocked: raise RuntimeError(host + " đang giới hạn, bỏ qua")
+    for attempt in range(3):
+        time.sleep(1.5)
+        r = requests.get(url, headers=UA, timeout=60)
+        if r.status_code != 429:
+            r.raise_for_status(); return r
+        wait = r.headers.get("Retry-After", "")
+        time.sleep(min(int(wait) if wait.isdigit() else 10 * (attempt + 1), 60))
+    _blocked.add(host)
+    raise RuntimeError(host + " trả 429 nhiều lần")
+
 def save(url, name, lic, page, out, log):
-    r = requests.get(url, headers=UA, timeout=60); r.raise_for_status()
+    if (out / name).exists(): return
+    r = fetch(url)
     im = Image.open(io.BytesIO(r.content)).convert("RGB")
     if clean_enough(im):
         im.thumbnail((2048, 2048), Image.LANCZOS)
@@ -31,7 +48,7 @@ def commons(n, out, log):
     for c in cats:
         r = requests.get("https://commons.wikimedia.org/w/api.php", headers=UA, timeout=60, params={
             "action": "query", "format": "json", "generator": "categorymembers", "gcmtitle": "Category:" + c,
-            "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo", "iiprop": "url|extmetadata", "iiurlwidth": 2048}).json()
+            "gcmtype": "file", "gcmlimit": 50, "prop": "imageinfo", "iiprop": "url|extmetadata", "iiurlwidth": 1920}).json()
         pages = list(r.get("query", {}).get("pages", {}).values()); random.shuffle(pages)
         for p in pages[: n // len(cats) + 1]:
             try:
@@ -43,7 +60,7 @@ def commons(n, out, log):
 def openverse(n, out, log):
     for q in ["portrait", "texture", "city street", "illustration", "text sign", "night"]:
         r = requests.get("https://api.openverse.org/v1/images/", headers=UA, timeout=60,
-                         params={"q": q, "license": "cc0,pdm", "size": "large", "page_size": 20}).json()
+                         params={"q": q, "license": "cc0,pdm", "size": "large", "page_size": 20, "excluded_source": "wikimedia"}).json()
         for i in r.get("results", [])[: n // 6 + 1]:
             try: save(i["url"], f"openverse_{i['id']}.png", i["license"], i["foreign_landing_url"], out, log)
             except Exception as e: print("bỏ qua:", e)
@@ -77,5 +94,8 @@ if __name__ == "__main__":
             except Exception as e: print(src.__name__, "lỗi:", e)
     for p in images(ROOT / "data/custom"):        # ảnh riêng của bạn
         Image.open(p).convert("RGB").save(train / f"custom_{p.stem}.png")
+    if len(images(train)) < MIN_TRAIN:            # nguồn web lỗi: dùng DIV2K làm nền
+        print(f"Chỉ có {len(images(train))} ảnh, tải thêm DIV2K train (~3.5 GB)")
+        div2k("train", train)
     print("train:", len(images(train)), "| val:", len(images(val)))
-    if len(images(train)) < 20: raise SystemExit("Quá ít ảnh train (<20).")
+    if len(images(train)) < MIN_TRAIN: raise SystemExit("Quá ít ảnh train (<20).")
