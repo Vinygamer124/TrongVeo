@@ -1,0 +1,42 @@
+name: Automatic Training
+on:
+  workflow_dispatch:
+    inputs:
+      minutes: {description: "Số phút huấn luyện", type: choice, options: ["60", "90", "120"], default: "60"}
+      rounds: {description: "Số phiên chạy nối tiếp", type: choice, options: ["1", "2", "3", "5"], default: "1"}
+      runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
+permissions: {contents: write, actions: write}
+concurrency: {group: training, cancel-in-progress: false}
+jobs:
+  train:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 350
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: bash scripts/install.sh
+      - run: bash scripts/state.sh pull
+      - run: python src/setup_teacher.py
+      - uses: actions/cache@v4
+        with:
+          path: work/data
+          key: data-v1-${{ github.run_id }}
+          restore-keys: data-v1-
+      - run: python src/datasets.py --web 120 --div2k-train
+      - run: python src/train.py --minutes ${{ inputs.minutes }}
+      - name: Lưu checkpoint
+        if: always() && hashFiles('work/state.pt') != ''
+        run: bash scripts/state.sh push
+      - run: python src/evaluate.py
+      - run: bash scripts/publish.sh
+      - run: bash scripts/state.sh push
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ github.run_number }}-${{ github.run_attempt }}
+          path: work/report
+          retention-days: 14
+      - name: Chạy phiên tiếp theo
+        if: inputs.rounds != '1'
+        run: gh workflow run automatic-training.yml --ref "$GITHUB_REF_NAME" -f minutes=${{ inputs.minutes }} -f runner=${{ inputs.runner }} -f rounds=$(case "${{ inputs.rounds }}" in 5) echo 3;; 3) echo 2;; *) echo 1;; esac)

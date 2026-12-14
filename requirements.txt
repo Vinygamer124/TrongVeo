@@ -1,0 +1,10 @@
+spandrel>=0.4
+huggingface_hub
+safetensors
+pyyaml
+pillow
+numpy
+requests
+lpips
+onnx
+onnxruntime

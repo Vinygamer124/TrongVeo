@@ -1,0 +1,25 @@
+name: Get Started
+on: workflow_dispatch
+permissions: {contents: write}
+concurrency: {group: training, cancel-in-progress: false}
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: bash scripts/install.sh
+      - run: bash scripts/state.sh pull
+      - run: python src/setup_teacher.py
+      - run: python src/datasets.py --web 24
+      - name: Train thử 2 phút và chấm điểm
+        run: |
+          python src/train.py --minutes 2
+          python src/evaluate.py
+      - run: bash scripts/state.sh push
+      - run: bash scripts/publish.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: setup-report, path: work/report, retention-days: 14}

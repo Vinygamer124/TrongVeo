@@ -1,0 +1,18 @@
+name: TrongVeo-4x          # tên model student
+scale: 4
+model: {keep_blocks: 16}     # số block giữ lại từ bản Lite (ít hơn = nhẹ hơn)
+teacher: {repo: Kim2091/UltraSharpV2, match: lite}
+train:
+  patch_lr: 64
+  batch_gpu: 24
+  batch_cpu: 6
+  lr: 0.0004
+  ema: 0.999
+  distill_weight: 0.1        # thấp để KHÔNG chép lại hạt rỗ của teacher
+  distill_every_cpu: 4       # CPU: chỉ chạy teacher mỗi 4 bước
+  save_every_min: 10
+eval: {max_images: 20, crop_hr: 512, samples: 5}
+promote:                     # phải đạt CẢ 3 mới xuất bản chính thức
+  psnr_gain_db: 0.3          # PSNR cao hơn model gốc
+  lpips_max_ratio: 1.0       # LPIPS không tệ hơn
+  grain_max_ratio: 0.85      # hạt rỗ ở vùng phẳng giảm >= 15%
