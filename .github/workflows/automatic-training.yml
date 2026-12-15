@@ -2,17 +2,25 @@ name: Automatic Training
 on:
   workflow_dispatch:
     inputs:
-      minutes: {description: "Số phút huấn luyện", type: choice, options: ["60", "90", "120"], default: "60"}
-      rounds: {description: "Số phiên chạy nối tiếp", type: choice, options: ["1", "2", "3", "5"], default: "1"}
+      minutes: {description: "Số phút huấn luyện MỖI phiên (nhập số tuỳ ý, 5 đến 300)", type: string, default: "90"}
+      rounds: {description: "Tổng số phiên nối tiếp (tối đa 5)", type: choice, options: ["1", "2", "3", "4", "5"], default: "1"}
       runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
 permissions: {contents: write, actions: write}
 concurrency: {group: training, cancel-in-progress: false}
 jobs:
   train:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 350
-    env: {GH_TOKEN: "${{ github.token }}"}
+    timeout-minutes: 355          # 300 phút train + cài đặt + chấm điểm, dưới giới hạn 360 của GitHub
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MINUTES: ${{ inputs.minutes }}
+      ROUNDS: ${{ inputs.rounds }}
+      RUNNER: ${{ inputs.runner }}
     steps:
+      - name: Kiểm tra tham số
+        run: |
+          [[ "$MINUTES" =~ ^[0-9]+$ ]] && [ "$MINUTES" -ge 5 ] && [ "$MINUTES" -le 300 ] || { echo "minutes phải là số nguyên 5-300"; exit 1; }
+          [[ "$ROUNDS" =~ ^[1-5]$ ]] || { echo "rounds phải từ 1 đến 5"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
@@ -25,7 +33,7 @@ jobs:
           key: data-v1-${{ github.run_id }}
           restore-keys: data-v1-
       - run: python src/datasets.py --web 120 --div2k-train
-      - run: python src/train.py --minutes ${{ inputs.minutes }}
+      - run: python src/train.py --minutes "$MINUTES"
       - name: Lưu checkpoint
         if: always() && hashFiles('work/state.pt') != ''
         run: bash scripts/state.sh push
@@ -37,6 +45,6 @@ jobs:
           name: report-${{ github.run_number }}-${{ github.run_attempt }}
           path: work/report
           retention-days: 14
-      - name: Chạy phiên tiếp theo
+      - name: Chạy phiên tiếp theo (còn lại ${{ inputs.rounds }} - 1)
         if: inputs.rounds != '1'
-        run: gh workflow run automatic-training.yml --ref "$GITHUB_REF_NAME" -f minutes=${{ inputs.minutes }} -f runner=${{ inputs.runner }} -f rounds=$(case "${{ inputs.rounds }}" in 5) echo 3;; 3) echo 2;; *) echo 1;; esac)
+        run: gh workflow run automatic-training.yml --ref "$GITHUB_REF_NAME" -f minutes="$MINUTES" -f runner="$RUNNER" -f rounds="$((ROUNDS - 1))"

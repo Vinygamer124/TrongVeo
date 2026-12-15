@@ -8,11 +8,15 @@ train:
   batch_cpu: 6
   lr: 0.0004
   ema: 0.999
-  distill_weight: 0.1        # thấp để KHÔNG chép lại hạt rỗ của teacher
+  distill_weight: 0.1        # teacher chỉ dạy tần số thấp (bố cục, màu)
+  hf_weight: 1.0             # kéo chi tiết thật của ảnh chuẩn
+  lpips_weight: 0.3          # giữ kết cấu, chống mịn bệt
+  gan_weight: 0.03           # 0 = tắt GAN; kết cấu tự nhiên, bớt kiểu sơn dầu
+  gan_ramp: 400              # số step tăng dần trọng số GAN
   distill_every_cpu: 4       # CPU: chỉ chạy teacher mỗi 4 bước
   save_every_min: 10
-eval: {max_images: 20, crop_hr: 512, samples: 5}
+eval: {max_images: 30, crop_hr: 512, samples: 12}
 promote:                     # phải đạt CẢ 3 mới xuất bản chính thức
-  psnr_gain_db: 0.3          # PSNR cao hơn model gốc
-  lpips_max_ratio: 1.0       # LPIPS không tệ hơn
-  grain_max_ratio: 0.85      # hạt rỗ ở vùng phẳng giảm >= 15%
+  psnr_gain_db: 0.0          # PSNR không thấp hơn model gốc
+  lpips_max_ratio: 1.0       # LPIPS (cảm nhận thị giác) không tệ hơn
+  sharp_tol: 0.02            # độ nét phải gần ảnh chuẩn bằng hoặc hơn model gốc

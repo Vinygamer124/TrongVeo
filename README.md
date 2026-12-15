@@ -5,11 +5,11 @@ Student upscaler 4x nhẹ hơn, tạo từ UltraSharp V2 Lite, mục tiêu giả
 1. Tạo repo GitHub và đẩy toàn bộ thư mục này lên (cả `.github/`).
 2. Settings → Actions → General → Workflow permissions → **Read and write**.
 3. Actions → **Get Started** → Run workflow (một lần).
-4. Actions → **Automatic Training** → chọn 60/90/120 phút và số phiên. Chạy lại bất cứ lúc nào, nó train tiếp.
+4. Actions → **Automatic Training** → nhập số phút (5–300) và chọn số phiên nối tiếp (1–5). Chạy lại bất cứ lúc nào, nó train tiếp.
 
 ## Kết quả
-- Artifact `report-*`: `report.txt`, 5 bộ ảnh (đầu vào, model gốc, student, ảnh chuẩn, ảnh ghép).
-- Khi đạt cả 3 tiêu chí (`promote` trong config): Release `model-*` có `.pth`, `.safetensors`, `.onnx`.
+- Artifact `report-*`: `report.txt`, 12 bộ ảnh (đầu vào, model gốc, student, ảnh chuẩn, ảnh ghép).
+- Khi không thua model gốc ở PSNR, LPIPS và độ nét (`promote` trong config): Release `model-*` có `.pth`, `.safetensors`, `.onnx`.
 - Release `training-state`: checkpoint. Xoá nó để làm lại từ đầu (bắt buộc nếu đổi `keep_blocks`).
 
 ## Thêm ảnh của bạn

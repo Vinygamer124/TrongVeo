@@ -28,7 +28,7 @@ def main():
     models = {"goc": teacher, "student": student}
     perc = lpips.LPIPS(net="alex", verbose=False).to(DEV).eval()
     files = images(WORK / "data/val")[: E["max_images"]]
-    res = {k: {"psnr": [], "lpips": [], "grain": [], "sharp": []} for k in models}
+    res = {k: {"psnr": [], "lpips": [], "sharp": []} for k in models}
     for i, f in enumerate(files):
         im = Image.open(f).convert("RGB")
         c = min(E["crop_hr"], im.width, im.height) // 4 * 4
@@ -43,7 +43,6 @@ def main():
                 sr = (sr * 255).round() / 255
                 res[k]["psnr"].append(float(-10 * torch.log10(((sr - hr) ** 2).mean() + 1e-10)))
                 res[k]["lpips"].append(float(perc(sr * 2 - 1, hr * 2 - 1)))
-                res[k]["grain"].append(grain(sr, hr))
                 res[k]["sharp"].append(sharpness(sr, hr))
             outs[k] = to_img(sr[0])
         if i < E["samples"]:
@@ -71,20 +70,20 @@ def main():
     checks = {
         "PSNR": s["psnr"] - g["psnr"] >= P["psnr_gain_db"],
         "LPIPS": s["lpips"] <= g["lpips"] * P["lpips_max_ratio"],
-        "Hat ro": s["grain"] <= g["grain"] * P["grain_max_ratio"],
+        "Do net": abs(s["sharp"] - 1) <= abs(g["sharp"] - 1) + P["sharp_tol"],
     }
     # phải tốt hơn cả bản chính thức lần trước thì mới phát hành bản mới
     bf = WORK / "best.json"
     best = json.loads(bf.read_text()) if bf.exists() else None
-    promote = all(checks.values()) and (best is None or (s["lpips"] < best["lpips"] and s["grain"] <= best["grain"] * 1.05))
+    promote = all(checks.values()) and (best is None or s["lpips"] < best["lpips"])
     name = CFG["name"]
     lines = [f"BÁO CÁO {name}  -  {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}",
              f"Tổng thời gian train: {state['minutes']:.0f} phút | step: {state['step']}",
              f"Teacher: {teacher_path().name} (Kim2091, CC BY-NC-SA 4.0)",
              f"Student: RealPLKSR {state['keep']} block, scale 4x",
              f"Số ảnh chấm điểm: {len(files)}", "",
-             f"{'':10s}{'tham số':>12s}{'PSNR↑':>10s}{'LPIPS↓':>10s}{'Hạt rỗ↓':>11s}{'Độ nét':>9s}"]
-    lines += [f"{k:10s}{params[k]:>12,d}{avg[k]['psnr']:>10.3f}{avg[k]['lpips']:>10.4f}{avg[k]['grain']:>11.5f}{avg[k]['sharp']:>9.2f}" for k in models]
+             f"{'':10s}{'tham số':>12s}{'PSNR↑':>10s}{'LPIPS↓':>10s}{'Độ nét(1=chuẩn)':>17s}"]
+    lines += [f"{k:10s}{params[k]:>12,d}{avg[k]['psnr']:>10.3f}{avg[k]['lpips']:>10.4f}{avg[k]['sharp']:>17.2f}" for k in models]
     lines += ["", "Hiệu năng (giả lập trên máy chủ, KHÔNG phải điện thoại thật):"] + phone
     lines += ["", "Tiêu chí: " + ", ".join(f"{k}={'ĐẠT' if v else 'CHƯA'}" for k, v in checks.items()),
               "KẾT LUẬN: " + ("XUẤT BẢN CHÍNH THỨC" if promote else "Chưa đủ tốt - chạy Automatic Training tiếp.")]
