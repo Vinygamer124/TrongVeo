@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
     inputs:
       minutes: {description: "Số phút huấn luyện MỖI phiên (nhập số tuỳ ý, 5 đến 300)", type: string, default: "90"}
-      rounds: {description: "Tổng số phiên nối tiếp (tối đa 5)", type: choice, options: ["1", "2", "3", "4", "5"], default: "1"}
+      rounds: {description: "Số phiên nối tiếp TỐI ĐA (1 đến 50)", type: string, default: "5"}
+      stop_on_kpi: {description: "Dừng sớm khi model đạt KPI và đã xuất bản", type: boolean, default: true}
       runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
 permissions: {contents: write, actions: write}
 concurrency: {group: training, cancel-in-progress: false}
@@ -15,12 +16,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       MINUTES: ${{ inputs.minutes }}
       ROUNDS: ${{ inputs.rounds }}
+      STOP_ON_KPI: ${{ inputs.stop_on_kpi }}
       RUNNER: ${{ inputs.runner }}
     steps:
       - name: Kiểm tra tham số
         run: |
           [[ "$MINUTES" =~ ^[0-9]+$ ]] && [ "$MINUTES" -ge 5 ] && [ "$MINUTES" -le 300 ] || { echo "minutes phải là số nguyên 5-300"; exit 1; }
-          [[ "$ROUNDS" =~ ^[1-5]$ ]] || { echo "rounds phải từ 1 đến 5"; exit 1; }
+          [[ "$ROUNDS" =~ ^[0-9]+$ ]] && [ "$ROUNDS" -ge 1 ] && [ "$ROUNDS" -le 50 ] || { echo "rounds phải từ 1 đến 50"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
@@ -37,7 +39,8 @@ jobs:
       - name: Lưu checkpoint
         if: always() && hashFiles('work/state.pt') != ''
         run: bash scripts/state.sh push
-      - run: python src/evaluate.py
+      - id: eval
+        run: python src/evaluate.py
       - run: bash scripts/publish.sh
       - run: bash scripts/state.sh push
       - uses: actions/upload-artifact@v4
@@ -45,6 +48,8 @@ jobs:
           name: report-${{ github.run_number }}-${{ github.run_attempt }}
           path: work/report
           retention-days: 14
-      - name: Chạy phiên tiếp theo (còn lại ${{ inputs.rounds }} - 1)
-        if: inputs.rounds != '1'
-        run: gh workflow run automatic-training.yml --ref "$GITHUB_REF_NAME" -f minutes="$MINUTES" -f runner="$RUNNER" -f rounds="$((ROUNDS - 1))"
+      - name: Chạy phiên tiếp theo nếu chưa đạt KPI
+        run: |
+          if [ "$ROUNDS" -le 1 ]; then echo "Hết số phiên tối đa."; exit 0; fi
+          if [ "$STOP_ON_KPI" = "true" ] && [ "${{ steps.eval.outputs.promoted }}" = "true" ]; then echo "Đã đạt KPI, dừng."; exit 0; fi
+          gh workflow run automatic-training.yml --ref "$GITHUB_REF_NAME" -f minutes="$MINUTES" -f runner="$RUNNER" -f rounds="$((ROUNDS - 1))" -f stop_on_kpi="$STOP_ON_KPI"

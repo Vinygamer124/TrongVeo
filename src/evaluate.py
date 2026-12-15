@@ -89,6 +89,8 @@ def main():
               "KẾT LUẬN: " + ("XUẤT BẢN CHÍNH THỨC" if promote else "Chưa đủ tốt - chạy Automatic Training tiếp.")]
     (out / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
+    if os.getenv("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f: f.write(f"promoted={str(promote).lower()}\n")
     src_csv = WORK / "data/SOURCES.csv"
     if src_csv.exists(): shutil.copy(src_csv, out)
 
