@@ -47,15 +47,15 @@ def degrade(hr, rng):
     """Ảnh sạch -> ảnh đầu vào xấu: mờ, thu nhỏ, nhiễu, JPEG/WebP."""
     w, h = hr.width // 4, hr.height // 4
     x = hr
-    if rng.random() < 0.5: x = x.filter(ImageFilter.GaussianBlur(rng.uniform(0.2, 1.6)))
+    if rng.random() < 0.3: x = x.filter(ImageFilter.GaussianBlur(rng.uniform(0.2, 1.0)))
     x = x.resize((w, h), rng.choice([Image.BICUBIC, Image.BILINEAR, Image.LANCZOS, Image.BOX]))
-    if rng.random() < 0.4:
+    if rng.random() < 0.2:
         a = np.array(x, np.float32)
-        n = np.random.default_rng(rng.randrange(2**32)).normal(0, rng.uniform(1, 8), a.shape)
+        n = np.random.default_rng(rng.randrange(2**32)).normal(0, rng.uniform(1, 4), a.shape)
         x = Image.fromarray(np.clip(a + n, 0, 255).astype(np.uint8))
-    if rng.random() < 0.7:
+    if rng.random() < 0.5:
         b = io.BytesIO()
-        x.save(b, rng.choice(["JPEG", "JPEG", "WEBP"]), quality=rng.randint(40, 95))
+        x.save(b, rng.choice(["JPEG", "JPEG", "WEBP"]), quality=rng.randint(65, 95))
         x = Image.open(b).convert("RGB")
     return x
 
@@ -66,6 +66,11 @@ def flat_mask(hr):
     """1 tại vùng phẳng của ảnh gốc (da, trời, tường) - nơi hạt rỗ lộ rõ nhất."""
     hp = (hr - blur(hr)).abs().mean(1, keepdim=True)
     return (blur(hp, 9) < 0.012).float()
+
+def sharpness(sr, hr):
+    """Lượng chi tiết so với ảnh chuẩn: 1.0 là bằng, thấp hơn là mịn/mờ."""
+    hp = lambda x: (x - blur(x)).abs().mean()
+    return float(hp(sr) / hp(hr).clamp(min=1e-6))
 
 def grain(sr, hr):
     """Năng lượng tần số cao THỪA trong vùng phẳng (thấp = ít rỗ)."""

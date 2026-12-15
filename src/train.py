@@ -1,5 +1,5 @@
 import argparse, copy, random, time
-import torch, torch.nn.functional as F
+import lpips, torch, torch.nn.functional as F
 from PIL import Image
 from common import *
 
@@ -19,10 +19,12 @@ class Patches(torch.utils.data.IterableDataset):
                 if rng.random() < 0.5: hr = hr.transpose(Image.ROTATE_90)
                 yield to_t(degrade(hr, rng)), to_t(hr)
 
-def loss_fn(out, hr, teacher_out, w):
+def loss_fn(out, hr, teacher_out, w, percep):
     l = F.l1_loss(out, hr)
     l += 0.5 * (F.l1_loss(out.diff(dim=-1), hr.diff(dim=-1)) + F.l1_loss(out.diff(dim=-2), hr.diff(dim=-2)))
-    l += 2.0 * (((out - blur(out)) - (hr - blur(hr))).abs() * flat_mask(hr)).mean()   # phạt hạt rỗ
+    hp = lambda x: (x - blur(x)).abs()
+    l += 0.5 * (F.relu(hp(out) - hp(hr)) * flat_mask(hr)).mean()      # chỉ phạt hạt THỪA ở vùng phẳng
+    l += 0.2 * percep(out * 2 - 1, hr * 2 - 1).mean()                 # ép giữ kết cấu, chống mịn bệt
     if teacher_out is not None:            # chỉ học cấu trúc tần số thấp của teacher
         l += w * F.l1_loss(blur(out), blur(teacher_out))
     return l
@@ -45,6 +47,7 @@ if __name__ == "__main__":
     files = images(WORK / "data/train")
     dl = iter(torch.utils.data.DataLoader(Patches(files, T["patch_lr"]),
               batch_size=T["batch_gpu"] if gpu else T["batch_cpu"], num_workers=2))
+    percep = lpips.LPIPS(net="vgg", verbose=False).to(DEV).eval().requires_grad_(False)
     start = last = time.time()
 
     def checkpoint():
@@ -57,7 +60,7 @@ if __name__ == "__main__":
         t_out = None
         if gpu or step % T["distill_every_cpu"] == 0:
             with torch.no_grad(): t_out = teacher(lr).clamp(0, 1)
-        loss = loss_fn(net(lr), hr, t_out, T["distill_weight"])
+        loss = loss_fn(net(lr), hr, t_out, T["distill_weight"], percep)
         opt.zero_grad(); loss.backward()
         torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); step += 1
         d = min(T["ema"], step / (step + 10))
