@@ -26,7 +26,7 @@ def main():
     teacher = load_teacher()
     student = make_student(teacher, state["keep"]); student.load_state_dict(state["ema"]); student.eval()
     models = {"goc": teacher, "student": student}
-    perc = lpips.LPIPS(net="alex", verbose=False).to(DEV).eval()
+    perc = make_lpips("alex").to(DEV).eval()
     files = images(WORK / "data/val")[: E["max_images"]]
     res = {k: {"psnr": [], "lpips": [], "sharp": []} for k in models}
     for i, f in enumerate(files):

@@ -77,3 +77,20 @@ def grain(sr, hr):
     m = flat_mask(hr)
     hp = lambda x: (x - blur(x)).abs().mean(1, keepdim=True)
     return float((F.relu(hp(sr) - hp(hr)) * m).sum() / m.sum().clamp(min=1))
+
+
+def make_lpips(net="vgg"):
+    """Tạo LPIPS tương thích PyTorch >= 2.6.
+    lpips lưu trọng số linear (đi kèm trong gói pip) bằng định dạng cũ, trong khi
+    torch.load mặc định weights_only=True từ 2.6 nên bị lỗi UnpicklingError.
+    File này là trọng số gốc của chính gói lpips (đáng tin) nên chỉ nới lỏng cục bộ."""
+    import torch, lpips
+    orig = torch.load
+    def _load(*a, **k):
+        k["weights_only"] = False
+        return orig(*a, **k)
+    torch.load = _load
+    try:
+        return lpips.LPIPS(net=net, verbose=False)
+    finally:
+        torch.load = orig

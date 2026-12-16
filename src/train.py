@@ -78,7 +78,7 @@ if __name__ == "__main__":
     files = images(WORK / "data/train")
     dl = iter(torch.utils.data.DataLoader(Patches(files, T["patch_lr"]),
               batch_size=T["batch_gpu"] if gpu else T["batch_cpu"], num_workers=2))
-    percep = lpips.LPIPS(net="vgg", verbose=False).to(DEV).eval().requires_grad_(False)
+    percep = make_lpips("vgg").to(DEV).eval().requires_grad_(False)
     start = last = time.time()
 
     def checkpoint():
