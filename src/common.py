@@ -65,7 +65,7 @@ def blur(x, k=5):
 def flat_mask(hr):
     """1 tại vùng phẳng của ảnh gốc (da, trời, tường) - nơi hạt rỗ lộ rõ nhất."""
     hp = (hr - blur(hr)).abs().mean(1, keepdim=True)
-    return (blur(hp, 9) < 0.012).float()
+    return (blur(hp, 9) < 0.006).float()
 
 def sharpness(sr, hr):
     """Lượng chi tiết so với ảnh chuẩn: 1.0 là bằng, thấp hơn là mịn/mờ."""

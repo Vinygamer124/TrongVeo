@@ -3,13 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
-  push:
-    paths: ["test_input/**"]
 permissions: {contents: read}
 concurrency: {group: test-model, cancel-in-progress: false}
 jobs:
   test:
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 355
     env: {GH_TOKEN: "${{ github.token }}"}
     steps:

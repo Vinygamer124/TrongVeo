@@ -10,8 +10,10 @@ train:
   ema: 0.999
   distill_weight: 0.1        # teacher chỉ dạy tần số thấp (bố cục, màu)
   hf_weight: 1.0             # kéo chi tiết thật của ảnh chuẩn
-  lpips_weight: 0.3          # giữ kết cấu, chống mịn bệt
-  gan_weight: 0.03           # 0 = tắt GAN; kết cấu tự nhiên, bớt kiểu sơn dầu
+  lpips_weight: 0.7          # giữ kết cấu, chống mịn bệt
+  gan_weight: 0.06           # 0 = tắt GAN; kết cấu tự nhiên, bớt kiểu sơn dầu
+  flat_weight: 0.05          # phạt hạt ở vùng phẳng (trước là 0.3, làm mất chi tiết xa)
+  detail_ratio: 0.5          # tỉ lệ mảnh ảnh được chọn vì nhiều chi tiết nhỏ
   gan_ramp: 400              # số step tăng dần trọng số GAN
   distill_every_cpu: 4       # CPU: chỉ chạy teacher mỗi 4 bước
   save_every_min: 10

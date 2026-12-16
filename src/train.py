@@ -1,7 +1,13 @@
 import argparse, copy, random, time
+import numpy as np
 import lpips, torch, torch.nn as nn, torch.nn.functional as F
 from PIL import Image
 from common import *
+
+def detail(im):
+    """Lượng chi tiết nhỏ (lá, gạch, mặt người ở xa...) của một mảnh ảnh."""
+    g = np.asarray(im.convert("L"), np.float32)
+    return np.abs(np.diff(g, axis=0)).mean() + np.abs(np.diff(g, axis=1)).mean()
 
 class Patches(torch.utils.data.IterableDataset):
     def __init__(self, files, lr): self.files, self.size = files, lr * 4
@@ -13,8 +19,12 @@ class Patches(torch.utils.data.IterableDataset):
             s = self.size
             if min(im.size) < s: continue
             for _ in range(8):
-                x, y = rng.randint(0, im.width - s), rng.randint(0, im.height - s)
-                hr = im.crop((x, y, x + s, y + s))
+                def cut():
+                    x, y = rng.randint(0, im.width - s), rng.randint(0, im.height - s)
+                    return im.crop((x, y, x + s, y + s))
+                hr = cut()
+                if rng.random() < CFG["train"]["detail_ratio"]:     # chọn mảnh nhiều chi tiết nhất trong 4
+                    hr = max([hr, cut(), cut(), cut()], key=detail)
                 if rng.random() < 0.5: hr = hr.transpose(Image.FLIP_LEFT_RIGHT)
                 if rng.random() < 0.5: hr = hr.transpose(Image.ROTATE_90)
                 yield to_t(degrade(hr, rng)), to_t(hr)
@@ -38,7 +48,7 @@ def loss_fn(out, hr, teacher_out, T, percep, disc, gw):
     l = F.l1_loss(out, hr)
     l += 0.5 * (F.l1_loss(out.diff(dim=-1), hr.diff(dim=-1)) + F.l1_loss(out.diff(dim=-2), hr.diff(dim=-2)))
     l += T["hf_weight"] * F.l1_loss(hf(out), hf(hr))                       # kéo chi tiết thật của ảnh chuẩn về
-    l += 0.3 * (F.relu(hf(out).abs() - hf(hr).abs()) * flat_mask(hr)).mean()  # chỉ chặn hạt thừa ở vùng phẳng (nhẹ)
+    l += T["flat_weight"] * (F.relu(hf(out).abs() - hf(hr).abs()) * flat_mask(hr)).mean()  # chỉ chặn hạt thừa ở vùng phẳng (nhẹ)
     c = 128; i = random.randint(0, out.shape[-1] - c); j = random.randint(0, out.shape[-2] - c)
     l += T["lpips_weight"] * percep(out[..., j:j+c, i:i+c] * 2 - 1, hr[..., j:j+c, i:i+c] * 2 - 1).mean()
     if teacher_out is not None:        # teacher chỉ dạy bố cục/màu (tần số thấp), KHÔNG dạy kết cấu "sơn dầu"
