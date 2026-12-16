@@ -12,6 +12,12 @@ Student upscaler 4x nhẹ hơn, tạo từ UltraSharp V2 Lite, mục tiêu giả
 - Khi không thua model gốc ở PSNR, LPIPS và độ nét (`promote` trong config): Release `model-*` có `.pth`, `.safetensors`, `.onnx`.
 - Release `training-state`: checkpoint. Xoá nó để làm lại từ đầu (bắt buộc nếu đổi `keep_blocks`).
 
+## Test thử bằng ảnh của bạn
+1. Mở thư mục `test_input/` trên GitHub → Add file → Upload files → chọn 1 hoặc nhiều ảnh → Commit. Workflow **Test Model** tự chạy (hoặc bấm Run workflow để chạy lại).
+2. Tải artifact `test-*` (file zip). Mỗi ảnh một thư mục: ảnh gốc, ảnh 4x từ model gốc, ảnh 4x từ model đang huấn luyện (PNG, ví dụ 1080×1080 → 4320×4320).
+
+Mọi ảnh trong `test_input/` đều được xử lý, nên xoá ảnh cũ khi không cần. Repo public thì ai cũng xem được ảnh đã upload.
+
 ## Thêm ảnh của bạn
 Bỏ ảnh **sạch, nét, không nhiễu, bạn có quyền dùng** vào `data/custom/` (cạnh ≥ 256px).
 Không dùng ảnh do AI upscale ra làm ảnh chuẩn, vì model sẽ học lại hạt rỗ.

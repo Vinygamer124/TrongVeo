@@ -1,0 +1,29 @@
+name: Test Model
+on:
+  workflow_dispatch:
+    inputs:
+      runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
+  push:
+    paths: ["test_input/**"]
+permissions: {contents: read}
+concurrency: {group: test-model, cancel-in-progress: false}
+jobs:
+  test:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: 355
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: bash scripts/install.sh
+      - run: bash scripts/state.sh pull
+      - run: python src/setup_teacher.py
+      - run: python src/test_images.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-${{ github.run_number }}-${{ github.run_attempt }}
+          path: work/test_output
+          compression-level: 0
+          retention-days: 14
