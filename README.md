@@ -12,6 +12,12 @@ Student upscaler 4x nhẹ hơn, tạo từ UltraSharp V2 Lite, mục tiêu giả
 - Khi không thua model gốc ở PSNR, LPIPS và độ nét (`promote` trong config): Release `model-*` có `.pth`, `.safetensors`, `.onnx`.
 - Release `training-state`: checkpoint. Xoá nó để làm lại từ đầu (bắt buộc nếu đổi `keep_blocks`).
 
+## Xuất ONNX sớm
+Actions → **Export ONNX Early** → Run workflow. Lấy checkpoint hiện có (`training-state`), xuất ngay `.onnx`, `.pth`, `.safetensors` mà không cần chấm điểm hay đạt KPI, và có thể chạy khi Automatic Training đang chạy dở.
+- Kết quả nằm ở artifact `onnx-early-*` và (nếu bật) Release `onnx-early-*` đánh dấu pre-release, không đè bản `model-*` chính thức.
+- Script tự kiểm tra ONNX cho ra kết quả khớp PyTorch ở 2 kích thước ảnh khác nhau.
+- Bản sớm chưa qua chấm điểm nên chất lượng chưa được xác nhận.
+
 ## Test thử bằng ảnh của bạn
 1. Mở thư mục `test_input/` trên GitHub → Add file → Upload files → chọn 1 hoặc nhiều ảnh → Commit. Sau đó vào Actions → **Test Model** → Run workflow (chỉ chạy thủ công). Xem tiến trình trong log của bước `test_images.py`.
 2. Tải artifact `test-*` (file zip). Mỗi ảnh một thư mục: ảnh gốc, ảnh 4x từ model gốc, ảnh 4x từ model đang huấn luyện (PNG, ví dụ 1080×1080 → 4320×4320).

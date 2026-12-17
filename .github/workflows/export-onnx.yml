@@ -1,0 +1,34 @@
+name: Export ONNX Early
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release: {description: "Đăng lên Release (bản thử, không thay bản chính thức)", type: boolean, default: true}
+      runner: {description: "Runner (self-hosted nếu có GPU)", type: choice, options: ["ubuntu-latest", "self-hosted"], default: "ubuntu-latest"}
+permissions: {contents: write}
+concurrency: {group: export-onnx, cancel-in-progress: false}
+jobs:
+  export:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    env: {GH_TOKEN: "${{ github.token }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - run: bash scripts/install.sh
+      - run: bash scripts/state.sh pull      # chỉ tải checkpoint về, không đẩy lên lại
+      - run: python src/setup_teacher.py
+      - run: python src/export_onnx.py
+      - name: Đăng bản thử lên Release
+        if: ${{ inputs.publish_release }}
+        run: |
+          NAME=$(python -c "import yaml;print(yaml.safe_load(open('config.yaml'))['name'])")
+          gh release create "onnx-early-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}" work/onnx_early/* \
+            --prerelease --latest=false -t "$NAME ONNX sớm #${GITHUB_RUN_NUMBER}" -F work/onnx_early/info.txt
+      - run: cat work/onnx_early/info.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onnx-early-${{ github.run_number }}-${{ github.run_attempt }}
+          path: work/onnx_early
+          compression-level: 0
+          retention-days: 14
